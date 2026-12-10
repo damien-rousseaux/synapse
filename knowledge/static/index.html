@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10151f">
+    <title>Knowledge Console</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/llm-settings.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">K</span><span>knowledge<small>LOCAL CONSOLE</small></span></div>
+        <div class="workspace"><span class="pulse"></span> Local workspace <span class="chevron">⌄</span></div>
+        <nav id="navigation" aria-label="Navigation principale">
+          <button class="nav-item active" data-view="dashboard"><span>◫</span>Dashboard</button>
+          <button class="nav-item" data-view="sources"><span>▤</span>Sources<i id="source-count">0</i></button>
+          <button class="nav-item" data-view="studio"><span>✳</span>Agent Studio</button>
+          <button class="nav-item" data-view="explorer"><span>⌕</span>Knowledge Explorer</button>
+          <button class="nav-item" data-view="chat"><span>◌</span>Knowledge Chat</button>
+          <button class="nav-item" data-view="map"><span>⌘</span>Knowledge Map</button>
+          <button class="nav-item" data-view="review"><span>◉</span>Review &amp; Governance<i id="proposal-count">0</i></button>
+          <button class="nav-item" data-view="monitoring"><span>⌁</span>Monitoring</button>
+          <button class="nav-item" data-view="llm"><span>⚙</span>Modèles &amp; clés</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="local-note"><span class="lock">▣</span><div><b>Local &amp; privé</b><small>Les données restent sur cette machine.</small></div></div>
+          <div class="user-chip"><span class="avatar">D</span><span>Local user<small>Administrateur local</small></span><span class="dots">···</span></div>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>Knowledge</span><b>/</b><strong id="page-title">Dashboard</strong></div>
+          <div class="top-actions"><span class="connection"><span class="pulse"></span> Local API connected</span><button class="icon-btn" id="refresh" title="Actualiser">⟳</button></div>
+        </header>
+        <section id="content" class="content" aria-live="polite"></section>
+        <footer><span><i class="pulse"></i> Knowledge local</span><span id="footer-commit">Bundle version —</span><span>OKF v0.3</span></footer>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+    <script src="/static/app.js?v=llm-submit-2"></script>
+  </body>
+</html>
