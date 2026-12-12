@@ -1,6 +1,6 @@
 # Knowledge local
 
-Knowledge est une plateforme locale de consultation et d’apprentissage des connaissances du harness parent. Les sources restent en lecture seule; seules les propositions approuvées sont ajoutées aux bundles OKF versionnés dans Git.
+Knowledge est une plateforme locale de consultation et d’apprentissage des connaissances. Les sources restent en lecture seule; les concepts publiés sont conservés dans un bundle OKF versionné dans Git.
 
 ## Démarrage
 
@@ -26,7 +26,7 @@ L’ingestion lit les fichiers texte connus en lecture seule, ignore `.git`, les
 
 ## Fonctionnalités effectives
 
-- Sources locales et historique d’ingestion (démarrage manuel ou par l’interface).
+- Sources locales, URL, OpenAPI, dépôts GitHub et documents Word/Excel pris en charge; historique et synchronisation manuelle. SharePoint reste désactivé.
 - Recherche plein texte SQLite FTS avec chemin, extrait et identité de source.
 - Lecture de concepts OKF v0.3 depuis un bundle Git local; index FTS des sources conservé dans SQLite.
 - Proposition d’un aperçu d’inventaire après ingestion; propositions d’agent via API/MCP.
@@ -34,8 +34,9 @@ L’ingestion lit les fichiers texte connus en lecture seule, ignore `.git`, les
 - Console : Dashboard, Sources, Agent Studio, Explorer, Chat sourcé, Knowledge Map, Review & Governance, Monitoring et Modèles & clés.
 - API REST documentée automatiquement à <http://127.0.0.1:8765/docs>.
 - Configuration LLM locale : OpenAI API avec `gpt-6-luna` par défaut; clé conservée dans GNOME Keyring.
+- Compilation sémantique explicite en lots avec profils métier et technique, contrôle des citations et propositions de création ou mise à jour.
 
-Sans clé OpenAI, le chat reste en mode retrieval-only et renvoie des passages et citations. Après configuration, il transmet à OpenAI la question et les extraits pertinents pour générer une réponse sourcée; les appels Responses utilisent `store=false`. Les clés ne sont jamais retournées par l’API ni stockées dans SQLite, et aucun fichier de secours en clair n’est utilisé. La structuration sémantique agentique, PDF/DOCX, planification, ACL multi-utilisateur, SSO et déploiement ne sont pas encore implémentés. L’interface affiche ces limites.
+Sans clé OpenAI, le chat reste en mode recherche et renvoie des passages. Après configuration, il transmet à OpenAI la question et les extraits pertinents; la compilation sémantique transmet également les documents sélectionnés et le contexte wiki. Les appels Responses utilisent `store=false`. Les clés sont conservées dans le trousseau, pas dans SQLite; aucun fichier de secours en clair n’est utilisé. La revue humaine est activée par défaut : si elle est désactivée, les propositions sémantiques validées peuvent être publiées automatiquement. PDF, planification, ACL multi-utilisateur, SSO et déploiement partagé ne sont pas implémentés.
 
 ### Configurer le chat OpenAI
 
@@ -58,11 +59,11 @@ Outils disponibles :
 - `propose_knowledge_update(title, body, type, metadata, concept_path, operation)` : proposition seulement.
 - `validate_knowledge(proposal_id)` et `analyze_knowledge_impact(change)` : contrôles et recherche d’impact lexical.
 
-Les outils ne peuvent pas approuver ni publier. La validation et publication s’effectuent dans **Review & Governance**.
+Les outils MCP ne peuvent pas approuver ni publier. La revue manuelle s’effectue dans **Review & Governance**; le mode sémantique sans revue peut publier automatiquement.
 
 ## Stockage et configuration
 
-`KNOWLEDGE_HOME` peut remplacer `./data`. Il contient `knowledge.sqlite3` et le dépôt Git `bundles/`. Le bundle se versionne localement; la base SQLite et index dérivés peuvent être supprimés/reconstruits en relançant une ingestion (les décisions/propositions opérationnelles supprimées ne sont toutefois pas récupérables sans sauvegarde).
+`KNOWLEDGE_HOME` peut remplacer `./data`. Il contient `knowledge.sqlite3` et le dépôt Git `bundles/`. Une ré-ingestion ne reconstruit pas les propositions, décisions et autres données opérationnelles. Voir le [guide d’exploitation](docs/operations.md) pour sauvegarder et restaurer l’ensemble.
 
 L’API écoute uniquement `127.0.0.1` par défaut. Ne pas l’exposer à un réseau sans ajouter authentification et contrôles d’accès adaptés. Les fichiers de sources sont sensibles même lorsqu’ils ne sont que des extraits.
 
@@ -74,3 +75,7 @@ L’API écoute uniquement `127.0.0.1` par défaut. Ne pas l’exposer à un ré
 ```
 
 Les tests unitaires utilisent des sources temporaires et n’ingèrent pas le harness réel.
+Le workflow CI du dépôt exécute aussi les tests sur Python 3.10 et 3.12.
+
+Les URL vers des adresses locales ou privées sont refusées. Pour consulter un fichier local, déclarer une source locale. Les procédures de sauvegarde, de reprise et les limites de traçabilité figurent dans `docs/operations.md`.
+Le [corpus de référence](tests/quality/README.md) fournit une mesure reproductible de la recherche et des citations sans fournisseur externe.

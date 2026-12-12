@@ -109,6 +109,23 @@ def test_chat_uses_configured_model_and_keeps_source_evidence(tmp_path, monkeypa
     assert "guide.md" in received["prompt"]
 
 
+def test_chat_rejects_invalid_generated_references_and_identifies_evidence(tmp_path, monkeypatch):
+    service = KnowledgeService(Store(tmp_path / "app"))
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "guide.md").write_text("# Guide\n\nSource citations are useful.", encoding="utf-8")
+    service.ingest(service.add_source(str(source))["id"])
+    monkeypatch.setattr(service.llm, "api_key", lambda: "test-key")
+    monkeypatch.setattr(service.llm, "generate", lambda *args: "Unsupported claim [99].")
+
+    response = service.chat("source citations")
+
+    assert response["mode"] == "retrieval_only"
+    assert "Unsupported claim" not in response["answer"]
+    assert len(response["evidence_snapshot"]) == 64
+    assert len(response["evidence"][0]["content_hash"]) == 64
+
+
 def test_chat_falls_back_to_evidence_when_openai_fails(tmp_path, monkeypatch):
     service = KnowledgeService(Store(tmp_path / "app"))
     source = tmp_path / "source"
@@ -171,3 +188,27 @@ def test_llm_settings_api_rejects_invalid_model(tmp_path):
         json={"provider": "openai", "model": "bad model\\nInjected"},
     )
     assert response.status_code == 400
+
+
+def test_json_generation_requests_json_object_format(tmp_path, monkeypatch):
+    service = KnowledgeService(Store(tmp_path / "app"))
+    monkeypatch.setattr(service.llm, "api_key", lambda: "test-key")
+    captured = {}
+
+    class FakeResponses:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(output_text='{"changes":[]}')
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured["client"] = kwargs
+            self.responses = FakeResponses()
+
+    monkeypatch.setattr("openai.OpenAI", FakeClient)
+
+    result = service.llm.generate("Return JSON.", "{}", json_mode=True)
+
+    assert result == '{"changes":[]}'
+    assert captured["text"] == {"format": {"type": "json_object"}}
+    assert captured["store"] is False

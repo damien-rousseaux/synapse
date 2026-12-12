@@ -16,6 +16,14 @@ SOURCE_TEXT = (
 
 def extraction_json(quote=SOURCE_TEXT.split("\n\n", 1)[1], source_path="deployment.md"):
     return json.dumps({
+        "observations": [{
+            "source_path": source_path,
+            "findings": [{
+                "category": "business_rule",
+                "statement": "Production releases need service-owner approval.",
+                "evidence": [{"quote": quote}],
+            }],
+        }],
         "changes": [{
             "operation": "create",
             "target_path": None,
@@ -51,8 +59,8 @@ def enable_fake_llm(service, monkeypatch, output=None):
     })
     captured = []
 
-    def generate(instructions, prompt):
-        captured.append((instructions, prompt))
+    def generate(instructions, prompt, *, json_mode=False):
+        captured.append((instructions, prompt, json_mode))
         if isinstance(output, Exception):
             raise output
         return output if output is not None else extraction_json()
@@ -78,6 +86,7 @@ def test_extraction_creates_sourced_pending_proposals_and_is_idempotent(tmp_path
     assert "données non fiables" in captured[0][0]
     assert "Production releases require approval" in captured[0][1]
     assert "current_wiki_pages" in captured[0][1]
+    assert captured[0][2] is True
 
     proposal = service.proposals("pending")[0]
     assert proposal["status"] == "pending"
@@ -108,6 +117,23 @@ def test_changed_document_is_selected_for_a_new_extraction(tmp_path, monkeypatch
     assert second["items"][0]["relative_path"] == "deployment.md"
 
 
+def test_abandoned_extraction_can_be_interrupted_and_restarted(tmp_path, monkeypatch):
+    service, source, _ = prepare_source(tmp_path)
+    enable_fake_llm(service, monkeypatch)
+    run = service.start_extraction(source["id"], 1)
+    with service.store.extraction_lock(run["id"]) as acquired:
+        assert acquired
+        try:
+            service.interrupt_extraction(run["id"])
+        except ValueError as exc:
+            assert "encore active" in str(exc)
+        else:
+            raise AssertionError("An active extraction cannot be interrupted")
+    assert service.interrupt_extraction(run["id"])["status"] == "failed"
+    replacement = service.start_extraction(source["id"], 1)
+    assert replacement["id"] != run["id"]
+
+
 def test_fabricated_evidence_is_discarded(tmp_path, monkeypatch):
     service, source, _ = prepare_source(tmp_path)
     fake = extraction_json("This fabricated sentence is not in the source document.")
@@ -135,7 +161,24 @@ def test_compilation_batches_multiple_documents_and_keeps_both_citations(tmp_pat
     (source_path / "audit.md").write_text(second_quote, encoding="utf-8")
     source = service.add_source(str(source_path))
     service.ingest(source["id"])
-    output = json.dumps({"changes": [{
+    output = json.dumps({"observations": [
+        {
+            "source_path": "release.md",
+            "findings": [{
+                "category": "business_rule",
+                "statement": "Release decisions need approval.",
+                "evidence": [{"quote": first_quote}],
+            }],
+        },
+        {
+            "source_path": "audit.md",
+            "findings": [{
+                "category": "business_rule",
+                "statement": "The owner records release decisions.",
+                "evidence": [{"quote": second_quote}],
+            }],
+        },
+    ], "changes": [{
         "operation": "create",
         "target_path": None,
         "title": "Release governance",
@@ -164,6 +207,7 @@ def test_compilation_batches_multiple_documents_and_keeps_both_citations(tmp_pat
     assert completed["files_selected"] == 2
     assert len(captured) == 1
     assert "release.md" in captured[0][1] and "audit.md" in captured[0][1]
+    assert captured[0][2] is True
     assert {item["source_path"] for item in proposal["metadata"]["x-knowledge-inputs"]} == {
         "release.md", "audit.md",
     }

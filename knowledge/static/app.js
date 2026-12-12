@@ -80,11 +80,11 @@ async function dashboardPage() {
     </div>`;
 }
 async function sourcesPage() {
-  const [sources,extractions,llm] = await Promise.all([api("/sources"),api("/extractions?limit=20"),api("/llm/settings")]);
-  $("#content").innerHTML = `${pageHead("Sources","Répertoires locaux lus en lecture seule; contenu textuel indexé pour les agents.",'<button class="btn primary" data-action="add-source">＋ Ajouter une source</button>')}
-    <div class="notice info">Ingestion locale : Markdown et fichiers texte/code connus. <code>.git</code>, dossiers cachés (sauf <code>.agents</code>), dépendances, environnements, fichiers sensibles et fichiers de plus de 300 Ko sont ignorés.</div>
-    <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Compiler la wiki sémantique</h2><label class="muted">Lot <select class="select" id="extract-limit" style="width:auto;padding:6px"><option value="5" selected>5 documents</option><option value="10">10 documents</option></select></label></div><p class="muted">Regroupe plusieurs documents nouveaux ou modifiés, les compare aux pages wiki existantes et prépare des propositions de création ou mise à jour avec citations exactes vérifiées. Par lot : jusqu’à 10 documents × 12 000 caractères et 12 pages wiki de contexte. Les contenus sélectionnés seront envoyés à OpenAI.</p><label class="check-row"><input type="checkbox" id="semantic-review-required" ${llm.semantic_review_required?"checked":""}><span><b>Exiger une revue humaine</b><small>Activée par défaut. Si désactivée, seules les propositions du compilateur sémantique validées sont publiées automatiquement et journalisées.</small></span></label></div>
-    ${sources.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Source</th><th>Type</th><th>Documents</th><th>Dernière ingestion</th><th>État</th><th>Actions</th></tr></thead><tbody>${sources.map(s=>`<tr><td><span class="file-title">${esc(s.name)}</span><span class="subline">${esc(s.path)}</span></td><td><span class="tag">${esc(s.kind)}</span></td><td>${s.documents}</td><td>${esc(s.last_ingested_at?new Date(s.last_ingested_at).toLocaleString():"—")}</td><td>${status(s.status)}</td><td><div class="toolbar"><button class="btn" data-ingest="${esc(s.id)}">⟳ Ingest</button><button class="btn primary" data-extract="${esc(s.id)}">✳ Compiler</button><button class="btn" data-edit-source="${esc(s.id)}">Modifier</button><button class="btn danger" data-disable-source="${esc(s.id)}">Retirer</button></div></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state"><div class="big">▤</div><b>Aucune source déclarée</b><p>Ajoutez le dépôt parent ou un répertoire documentaire pour commencer l’apprentissage local.</p><button class="btn primary" data-action="add-source">Ajouter une source</button></div>`}
+  const [sources,extractions,llm,github] = await Promise.all([api("/sources"),api("/extractions?limit=20"),api("/llm/settings"),api("/github/settings")]);
+  $("#content").innerHTML = `${pageHead("Sources","Sources configurées en lecture seule; chaque synchronisation conserve l’index et sa provenance.",'<button class="btn primary" data-action="add-source">＋ Ajouter une source</button>')}
+    <div class="notice info">Pour les dépôts GitHub privés, configurez une seule fois le PAT dans <button class="btn subtle" data-view="llm">Modèles &amp; clés</button>. Le token reste dans le trousseau système et sera réutilisé pour les sources GitHub. Les connecteurs distants lisent les ressources configurées. Une recherche de concept envoie le brief et ses réorientations à OpenAI uniquement après action explicite. Les pages JavaScript/authentifiées et SharePoint non configuré ne sont pas pris en charge.</div>
+    <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Compiler la wiki sémantique</h2><label class="muted">Lot <select class="select" id="extract-limit" style="width:auto;padding:6px"><option value="5" selected>5 documents</option><option value="10">10 documents</option></select></label></div><div class="toolbar"><label class="muted">Profil <select class="select" id="extract-profile" style="width:auto"><option value="business">Métier &amp; produit</option><option value="technical">Technique &amp; architecture</option></select></label><span class="muted" id="extract-coverage">Couverture chargée à la sélection d’une source.</span></div><p class="muted">Regroupe plusieurs documents nouveaux ou modifiés, les compare aux pages wiki existantes et prépare des propositions de création ou mise à jour avec citations exactes vérifiées. Par lot : jusqu’à 10 documents × 12 000 caractères et 12 pages wiki de contexte. Les contenus sélectionnés seront envoyés à OpenAI.</p><label class="check-row"><input type="checkbox" id="semantic-review-required" ${llm.semantic_review_required?"checked":""}><span><b>Exiger une revue humaine</b><small>Activée par défaut. Si désactivée, seules les propositions du compilateur sémantique validées sont publiées automatiquement et journalisées.</small></span></label></div>
+    ${sources.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Source</th><th>Type</th><th>Documents</th><th>Dernière ingestion</th><th>État</th><th>Actions</th></tr></thead><tbody>${sources.map(s=>`<tr><td><span class="file-title">${esc(s.name)}</span><span class="subline">${esc(s.locator||s.path)}</span>${s.kind==="github"?`<span class="subline">${github.token_configured||s.github_credential_configured?"Accès GitHub configuré":"Un PAT est requis si le dépôt est privé"}</span>`:""}</td><td><span class="tag">${esc(s.kind)}</span></td><td>${s.documents}</td><td>${esc(s.last_ingested_at?new Date(s.last_ingested_at).toLocaleString():"—")}</td><td>${status(s.status)}</td><td><div class="toolbar">${s.kind==="concept"?`<button class="btn primary" data-research="${esc(s.id)}">⌕ Rechercher sur le web</button>`:`<button class="btn" data-ingest="${esc(s.id)}">⟳ Synchroniser</button><button class="btn primary" data-extract="${esc(s.id)}">✳ Compiler</button>`}<button class="btn" data-directives="${esc(s.id)}">Réorientations (${(s.directives||[]).length})</button>${s.kind==="directory"?`<button class="btn" data-edit-source="${esc(s.id)}">Modifier</button>`:""}<button class="btn danger" data-disable-source="${esc(s.id)}">Retirer</button></div></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty-state"><div class="big">▤</div><b>Aucune source déclarée</b><p>Ajoutez un dépôt, une URL, une spécification ou un document pour commencer.</p><button class="btn primary" data-action="add-source">Ajouter une source</button></div>`}
     <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Historique des extractions</h2><small>${extractions.length} runs</small></div>
       ${extractions.length?`<table class="data-table"><thead><tr><th>Début</th><th>Source</th><th>Documents traités</th><th>Propositions</th><th>État</th></tr></thead><tbody>${extractions.map(run=>`<tr><td>${esc(new Date(run.started_at).toLocaleString())}<span class="subline">${esc(run.id.slice(0,8))}</span></td><td>${esc(run.source_name)}</td><td>${run.files_processed}/${run.files_selected}</td><td>${run.proposals_created}</td><td>${status(run.status)}${run.error?`<span class="subline">${esc(run.error)}</span>`:""}</td></tr>`).join("")}</tbody></table>`:`<div class="muted">Aucune extraction sémantique n’a encore été lancée.</div>`}
     </div>`;
@@ -96,21 +96,29 @@ async function studioPage() {
     ${sources.length?`<div class="toolbar">${sources.map(s=>`<button class="btn" data-ingest="${esc(s.id)}">⟳ Ingest ${esc(s.name)}</button>`).join("")}</div>`:`<p class="muted">Ajoutez une source avant de lancer un traitement.</p>`}
     <p class="muted" style="margin-bottom:0">Pipeline : découverte → indexation → extraction sémantique explicite → propositions sourcées → revue humaine.</p></div>
     <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Compiler la wiki sémantique</h2><span class="tag">${llm.api_key_configured?esc(llm.model):"Clé OpenAI requise"}</span></div>
-    <p class="muted">Une requête regroupe plusieurs documents et pages wiki existantes; les citations exactes sont vérifiées avant de créer ou mettre à jour une proposition. Limites par lot : 10 documents × 12 000 caractères et 12 pages de contexte. Le contenu sélectionné sera envoyé à OpenAI.</p>
+    <p class="muted">Une requête regroupe plusieurs documents et pages wiki existantes; les citations exactes sont vérifiées avant de créer ou mettre à jour une proposition. Limites par lot : 10 documents × 12 000 caractères et 12 pages de contexte. Le profil métier raconte le produit; le profil technique décrit son architecture. Le contenu sélectionné sera envoyé à OpenAI.</p>
     <label class="check-row"><input type="checkbox" id="semantic-review-required" ${llm.semantic_review_required?"checked":""}><span><b>Exiger une revue humaine</b><small>Activée par défaut; si désactivée, les propositions sémantiques validées sont publiées automatiquement et auditées.</small></span></label>
-    ${sources.length?`<div class="toolbar"><select class="select" id="extract-limit" style="width:auto"><option value="5" selected>5 documents</option><option value="10">10 documents</option></select>${sources.map(s=>`<button class="btn primary" data-extract="${esc(s.id)}">✳ Compiler ${esc(s.name)}</button>`).join("")}</div>`:`<span class="muted">Ajoutez une source pour commencer.</span>`}</div>
+    ${sources.length?`<div class="toolbar"><select class="select" id="extract-limit" style="width:auto"><option value="5" selected>5 documents</option><option value="10">10 documents</option></select><select class="select" id="extract-profile" style="width:auto"><option value="business">Métier &amp; produit</option><option value="technical">Technique &amp; architecture</option></select>${sources.map(s=>`<button class="btn primary" data-extract="${esc(s.id)}">✳ Compiler ${esc(s.name)}</button>`).join("")}</div>`:`<span class="muted">Ajoutez une source pour commencer.</span>`}</div>
     <div class="panel"><div class="panel-head"><h2>Historique des traitements</h2><small>${runs.length} runs</small></div>
     ${runs.length?`<table class="data-table"><thead><tr><th>Début</th><th>Source</th><th>Fichiers lus</th><th>Modifiés</th><th>État</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(new Date(r.started_at).toLocaleString())}<span class="subline">${esc(r.id.slice(0,8))}</span></td><td>${esc(sources.find(s=>s.id===r.source_id)?.name||r.source_id)}</td><td>${r.files_seen}</td><td>${r.files_changed}</td><td>${status(r.status)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty-state"><b>Aucun traitement</b><p>Une ingestion ajoute les documents consultables et crée une proposition de référence.</p></div>`}</div>`;
 }
 
 async function startExtraction(sourceId, button) {
   const maxDocuments = Number($("#extract-limit")?.value || 5);
+  const profile = $("#extract-profile")?.value || "business";
   button.disabled = true;
   button.dataset.originalLabel = button.textContent;
   button.textContent = "Mise en file…";
   try {
+    const coverageLabel = $("#extract-coverage");
+    const showCoverage = async () => {
+      const coverage = await api(`/sources/${sourceId}/extraction-coverage?profile=${profile}`);
+      if (coverageLabel) coverageLabel.textContent =
+        `Couverture ${profile === "business" ? "métier" : "technique"} : ${coverage.analyzed}/${coverage.total} documents`;
+    };
+    await showCoverage();
     const run = await api(`/sources/${sourceId}/extract`, {
-      method:"POST", body:JSON.stringify({max_documents:maxDocuments})
+      method:"POST", body:JSON.stringify({max_documents:maxDocuments,profile})
     });
     button.textContent = `Analyse ${run.files_processed}/${run.files_selected}…`;
     let current = run;
@@ -130,6 +138,7 @@ async function startExtraction(sourceId, button) {
     } else {
       toast(current.error || `Extraction terminée avec l’état ${current.status}.`);
     }
+    await showCoverage();
     if (currentView === "sources") await sourcesPage();
     if (currentView === "studio") await studioPage();
   } catch(error) {
@@ -172,7 +181,7 @@ async function chatPage() {
   });
 }
 async function llmPage() {
-  const config = await api("/llm/settings");
+  const [config,github] = await Promise.all([api("/llm/settings"),api("/github/settings")]);
   const keyStatus = config.api_key_configured
     ? `<span class="status approved">Clé enregistrée dans le trousseau système</span>`
     : `<span class="status pending">Aucune clé configurée</span>`;
@@ -197,6 +206,16 @@ async function llmPage() {
           ${config.api_key_configured ? '<button type="button" class="btn danger" id="llm-delete-key">Supprimer la clé</button>' : ""}</div>
         </form>
         ${config.api_key_configured ? '<div style="margin-top:12px"><button class="btn" id="llm-test">Tester clé et accès au modèle</button></div>' : ""}
+      </section>
+      <section class="panel settings-card"><div class="panel-head"><h2>Accès GitHub</h2><span class="status ${github.token_configured?"approved":"pending"}">${github.token_configured?"PAT enregistré dans le trousseau":"Aucun PAT configuré"}</span></div>
+        <p class="muted">Un seul PAT est réutilisé par toutes les sources GitHub. Créez un PAT finement limité aux dépôts nécessaires avec la permission <code>Contents: read</code>. Le test vérifie l’authentification du compte; l’accès à chaque dépôt est confirmé lors de sa synchronisation. Le secret reste uniquement dans le trousseau système.</p>
+        <form id="github-token-form">
+          <div class="field"><label for="github-token">${github.token_configured?"Remplacer le PAT":"Personal access token GitHub"}</label><input class="input" id="github-token" name="token" type="password" autocomplete="new-password" spellcheck="false" placeholder="${github.token_configured?"Saisir un nouveau PAT pour le remplacer":"Coller le PAT GitHub"}" required></div>
+          <div class="toolbar"><button type="submit" class="btn primary" ${github.keyring_available?"":"disabled"}>Enregistrer dans le trousseau</button>
+          <button type="button" class="btn" id="github-test" ${github.keyring_available?"":"disabled"}>Tester la connexion</button>
+          ${github.token_configured?'<button type="button" class="btn danger" id="github-delete">Supprimer le PAT</button>':""}</div>
+        </form>
+        <p id="github-test-result" class="muted" aria-live="polite"></p>
       </section>
     </div>
     <div class="notice" style="margin-top:14px">Confidentialité : quand le chat utilise OpenAI, seuls les extraits retrouvés et la question sont envoyés à l’API Responses avec le paramètre <code>store=false</code>. Ne configurez pas de clé si le contenu indexé ne doit pas quitter cette machine.</div>`;
@@ -230,6 +249,39 @@ async function llmPage() {
     try { const result=await api("/llm/test",{method:"POST",body:"{}"}); toast(`Connexion OpenAI confirmée · ${result.model}`); }
     catch(error) { toast(error.message); }
     finally { button.disabled=false; button.textContent="Tester clé et accès au modèle"; }
+  });
+  $("#github-token-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const input=$("#github-token"),button=$("button[type=submit]",event.currentTarget);
+    button.disabled=true;
+    try{
+      await api("/github/token",{method:"POST",body:JSON.stringify({token:input.value})});
+      input.value="";
+      toast("PAT GitHub enregistré dans le trousseau système.");
+      await llmPage();
+    }catch(error){toast(error.message)}
+    finally{button.disabled=false}
+  });
+  $("#github-test").addEventListener("click",async event=>{
+    const button=event.currentTarget,input=$("#github-token"),result=$("#github-test-result");
+    button.disabled=true;button.textContent="Vérification…";result.textContent="";
+    try{
+      if(input.value){
+        await api("/github/token",{method:"POST",body:JSON.stringify({token:input.value})});
+        input.value="";
+      }
+      const connection=await api("/github/test",{method:"POST",body:"{}"});
+      result.textContent=`Connexion confirmée pour le compte ${connection.login}.`;
+      result.style.color="var(--green)";
+    }catch(error){
+      result.textContent=error.message;
+      result.style.color="var(--red)";
+    }finally{button.disabled=false;button.textContent="Tester la connexion"}
+  });
+  $("#github-delete")?.addEventListener("click",async()=>{
+    if(!confirm("Supprimer le PAT GitHub du trousseau système ?"))return;
+    try{await api("/github/token",{method:"DELETE"});toast("PAT GitHub supprimé.");await llmPage()}
+    catch(error){toast(error.message)}
   });
 }
 async function mapPage() {
@@ -286,16 +338,56 @@ function showModal(title,description,fields,submitLabel,handler) {
   host.innerHTML=`<form class="modal"><h2>${title}</h2><p>${description}</p>${fields}<div class="modal-actions"><button type="button" class="btn subtle" data-cancel>Annuler</button><button class="btn primary">${submitLabel}</button></div></form>`;
   document.body.append(host);$("[data-cancel]",host).onclick=()=>host.remove();
   $(".modal",host).onsubmit=async event=>{event.preventDefault();try{await handler(new FormData(event.target));host.remove()}catch(error){toast(error.message)}};
+  return host;
 }
 function addSourceModal() {
-  showModal("Ajouter une source","Saisissez le chemin absolu ou relatif au répertoire local. Le contenu ne sera pas copié dans le dépôt parent.",`
-    <div class="field"><label>Chemin du répertoire</label><input class="input" name="path" value="../" required></div>
-    <div class="field"><label>Nom d’affichage (facultatif)</label><input class="input" name="name" placeholder="Harness SDLC"></div>`,
-    "Ajouter et ingérer",async data=>{
-      const source=await api("/sources",{method:"POST",body:JSON.stringify({path:data.get("path"),name:data.get("name")||null})});
-      const result=await api(`/sources/${source.id}/ingest`,{method:"POST",body:"{}"});
-      toast(`Ingestion terminée · ${result.files_seen} parcourus, ${result.files_changed} modifiés, ${result.files_removed||0} retirés`);
-      activeProposal=null;await loadView("sources");
+  const modal=showModal("Ajouter une source","Choisissez un type et son locator. Les connecteurs distants sont lus en lecture seule.",`
+    <div class="field"><label>Type</label><select class="select" name="kind"><option value="directory">Dossier local</option><option value="github">Repository GitHub</option><option value="url">Page web HTTP(S)</option><option value="openapi">Swagger / OpenAPI</option><option value="document">Word / Excel</option><option value="concept">Concept (brief)</option><option value="sharepoint" disabled>SharePoint (auth Graph à configurer)</option></select></div>
+    <div class="field"><label>Chemin, URL, repository owner/name ou concept</label><input class="input" name="locator" value="../" list="github-repositories" required><datalist id="github-repositories"></datalist><small class="muted" data-repository-status></small></div>
+    <div class="field"><label>Nom d’affichage (facultatif)</label><input class="input" name="name" placeholder="Harness SDLC"></div>
+    `,
+    "Ajouter",async data=>{
+      const source=await api("/sources",{method:"POST",body:JSON.stringify({kind:data.get("kind"),locator:data.get("locator"),name:data.get("name")||null})});
+      toast(`Source ${source.name} ajoutée. Lancez sa synchronisation quand vous le souhaitez.`);
+      await loadView("sources");
+    });
+  const kind=modal.querySelector("[name=kind]");
+  const locator=modal.querySelector("[name=locator]");
+  const repositoryList=modal.querySelector("#github-repositories");
+  const repositoryStatus=modal.querySelector("[data-repository-status]");
+  const loadRepositories=async()=>{
+    repositoryStatus.textContent="Chargement des dépôts accessibles…";
+    repositoryList.replaceChildren();
+    try{
+      const repositories=await api("/github/repositories");
+      for(const repository of repositories){
+        const option=document.createElement("option");
+        option.value=repository.full_name;
+        option.label=`${repository.full_name}${repository.private?" · privé":""}${repository.description?` — ${repository.description}`:""}`;
+        repositoryList.append(option);
+      }
+      repositoryStatus.textContent=repositories.length
+        ?`${repositories.length} dépôts chargés. Recherchez en saisissant leur nom.`
+        :"Aucun dépôt accessible avec ce PAT.";
+    }catch(error){repositoryStatus.textContent=error.message}
+  };
+  kind.addEventListener("change",async()=>{
+    locator.placeholder=kind.value==="github"?"owner/repository":"Chemin ou URL";
+    locator.value=kind.value==="directory"?"../":"";
+    if(kind.value==="github")await loadRepositories();
+    else {repositoryList.replaceChildren();repositoryStatus.textContent=""}
+  });
+}
+async function directivesModal(sourceId) {
+  const source=(await api("/sources")).find(item=>item.id===sourceId);
+  if(!source)return;
+  const history=source.directives||[];
+  showModal(`Réorientations · ${esc(source.name)}`,"Les directives restent historisées; une nouvelle directive remplace la directive active sans effacer l’historique.",`
+    <div class="notice info">${history.map(item=>`<p><b>${item.active?"Active":"Remplacée"}</b> · ${esc(new Date(item.created_at).toLocaleString())}<br>${esc(item.body)}</p>`).join("")||"Aucune réorientation enregistrée."}</div>
+    <div class="field"><label>Nouvelle réorientation</label><textarea class="input" name="body" rows="4" required></textarea></div>`,
+    "Ajouter",async data=>{
+      await api(`/sources/${sourceId}/directives`,{method:"POST",body:JSON.stringify({body:data.get("body")})});
+      toast("Réorientation ajoutée à l’historique.");await loadView("sources");
     });
 }
 async function editSourceModal(sourceId) {
@@ -313,6 +405,22 @@ document.addEventListener("click",async event=>{
   const view=event.target.closest("[data-view]")?.dataset.view;if(view){loadView(view);return}
   if(event.target.closest("#refresh")){loadView();return}
   if(event.target.closest('[data-action="add-source"]')){addSourceModal();return}
+  const directiveSource=event.target.closest("[data-directives]")?.dataset.directives;
+  if(directiveSource){directivesModal(directiveSource);return}
+  const researchSource=event.target.closest("[data-research]")?.dataset.research;
+  if(researchSource){
+    const button=event.target.closest("[data-research]");button.disabled=true;button.textContent="Recherche…";
+    try {
+      const result=await api(`/sources/${researchSource}/research`,{method:"POST",body:"{}"});
+      const citations=result.citations.map(item=>`<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title||item.url)}</a></li>`).join("");
+      showModal("Brief de concept · résultat",`Modèle ${esc(result.model)} · empreinte de la réponse ${esc(result.answer_hash)}`,
+        `<pre class="code" style="white-space:pre-wrap;max-height:45vh;overflow:auto">${esc(result.answer)}</pre><h3>Citations web</h3><ul>${citations||"<li>Aucune annotation fournie</li>"}</ul>`,
+        "Fermer",async()=>{});
+      $(".modal-actions .btn.primary")?.remove();const close=document.createElement("button");close.className="btn primary";close.textContent="Fermer";close.onclick=()=>$(".modal-backdrop")?.remove();$(".modal-actions")?.append(close);
+    } catch(error){toast(error.message)}
+    finally{button.disabled=false;button.textContent="⌕ Rechercher sur le web"}
+    return;
+  }
   const editSource=event.target.closest("[data-edit-source]")?.dataset.editSource;
   if(editSource){editSourceModal(editSource);return}
   const disableSource=event.target.closest("[data-disable-source]")?.dataset.disableSource;

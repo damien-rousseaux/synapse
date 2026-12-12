@@ -1,0 +1,16 @@
+{
+  "search": [
+    {"query": "production releases approval", "relevant": ["release.md"]},
+    {"query": "incident coordinator outage", "relevant": ["incident.md"]},
+    {"query": "database restoration backups", "relevant": ["backup.md"]},
+    {"query": "incident coordinator approval", "relevant": ["incident.md"]},
+    {"query": "incident coordinator production releases", "relevant": ["incident.md", "release.md"]},
+    {"query": "interplanetary spacecraft", "relevant": []}
+  ],
+  "evidence": [
+    {"source_path": "release.md", "quote": "Production releases require approval from the service owner before deployment.", "valid": true},
+    {"source_path": "incident.md", "quote": "The incident coordinator opens a response channel when an outage is declared.", "valid": true},
+    {"source_path": "backup.md", "quote": "Backups are retained for seven years.", "valid": false},
+    {"source_path": "missing.md", "quote": "Production releases require approval from the service owner before deployment.", "valid": false}
+  ]
+}
